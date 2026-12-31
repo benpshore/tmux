@@ -16,6 +16,7 @@ pub struct Workspace {
     bypass: bool,
     chat_only: bool,
     zero: bool,
+    weather_button: bool,
 }
 
 impl Workspace {
@@ -53,6 +54,7 @@ impl Workspace {
             bypass,
             chat_only,
             zero,
+            weather_button: enabled("weather-button")?,
         })
     }
 
@@ -153,6 +155,46 @@ impl Workspace {
         Err(format!("attach: {}", cmd.exec()))
     }
 
+    // Key tables belong to the entire server. On a shared socket add only
+    // explicitly opted-in, unused shortcuts and guard the action at keypress.
+    fn weather_keys(&self, cmd: &mut Command) -> Result<(), String> {
+        for (table, key) in [("prefix", "W"), ("root", "MouseDown1StatusRight")] {
+            let keys = self
+                .tmux()
+                .args(["list-keys", "-T", table])
+                .output()
+                .map_err(|e| format!("listing tmux keys: {e}"))?;
+            let bindings = String::from_utf8_lossy(&keys.stdout);
+            if !keys.status.success()
+                || bindings.lines().any(|line| {
+                    let mut fields = line.split_ascii_whitespace();
+                    fields.any(|field| field == "-T")
+                        && fields.next() == Some(table)
+                        && fields.next() == Some(key)
+                })
+            {
+                continue;
+            }
+            let toggle = concat!(
+                "if-shell -F '#{e|<:#{client_width},40}' ",
+                r#"{ run-shell -b '"$HOME/.local/bin/tmux-starter" --weather' } "#,
+                "{ set-option -F @compact '#{?#{@compact},0,1}' }"
+            );
+            cmd.args([
+                ";",
+                "bind-key",
+                "-T",
+                table,
+                key,
+                "if-shell",
+                "-F",
+                "#{&&:#{==:#{session_name},0},#{==:#{@tmux-starter},1}}",
+                toggle,
+            ]);
+        }
+        Ok(())
+    }
+
     pub fn ensure(&self) -> Result<(), String> {
         let name = if self.zero { "0" } else { "starter" };
         let mut session = format!("={name}");
@@ -211,6 +253,10 @@ impl Workspace {
         } else if missing("1") {
             cmd.args([";", "new-window", "-d", "-t", &docs, "-n", "docs", "-c"])
                 .arg(&self.documents);
+        }
+
+        if self.zero && self.weather_button {
+            self.weather_keys(&mut cmd)?;
         }
 
         if missing("1") {

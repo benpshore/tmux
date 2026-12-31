@@ -35,8 +35,16 @@ The launcher refuses to take over an existing unmarked session 0. Check
 `tmux list-sessions` first. If 0 is occupied, keep it by renaming it to an
 unused name before setup. Only the managed session and its windows receive
 settings on this shared server. Your server's existing key bindings still
-apply. The standard **Ctrl-b c** opens another Documents shell. To apply a
-marker change to the web service, restart that service. Changing the layout
+apply. The standard **Ctrl-b c** opens another Documents shell.
+For a clickable weather readout on the default server, create
+`~/.config/tmux-starter/weather-button` before running `just tmux`.
+This adds **Ctrl-b W** and the right status click only when the respective
+bindings are free. They check for the managed session before toggling the
+readout. On a narrow client they display it briefly. The
+[weather privacy and disable settings](#dedicated-server-shortcuts) apply here too.
+
+Restart the web service after changing its session or layout markers.
+Changing the layout
 does not stop running programs or rearrange existing windows.
 
 ## Five windows on a dedicated server

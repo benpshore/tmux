@@ -393,3 +393,26 @@ fn bare_new_window_tags_only_the_new_shell_on_each_socket() {
         assert_eq!(home.panes(), panes);
     }
 }
+
+#[test]
+fn opted_in_weather_keys_leave_existing_bindings_alone() {
+    let home = Fixture::zero("weather-keys");
+    home.run(CLI, &["--ensure"]);
+    home.run("tmux", &["bind-key", "W", "display-message", "kept"]);
+    home.run(
+        "tmux",
+        &["unbind-key", "-q", "-T", "root", "MouseDown1StatusRight"],
+    );
+    fs::write(home.0.join(".config/tmux-starter/weather-button"), "").unwrap();
+    home.run(CLI, &["--ensure"]);
+    let keys = home.run("tmux", &["list-keys"]);
+    assert!(keys.lines().any(|l| l.contains("kept")));
+    let button = keys
+        .lines()
+        .find(|l| l.contains("MouseDown1StatusRight") && l.contains("@tmux-starter"))
+        .unwrap();
+    assert!(button.contains("@compact"));
+    assert!(!button.contains("set-option -g"));
+    home.run(CLI, &["--ensure"]);
+    assert_eq!(keys, home.run("tmux", &["list-keys"]));
+}
