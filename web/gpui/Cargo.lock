@@ -4667,7 +4667,10 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "gpui_platform",
+ "js-sys",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

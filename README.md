@@ -1,15 +1,48 @@
 # tmux starter
 
-One Bash command opens a five-window workspace on macOS or Linux. Reconnect from
-a phone and pick up the same shells. The Rust launcher uses only the standard
-library. It runs a dedicated tmux server and leaves your usual tmux configuration
-alone.
+A Rust launcher for a shared tmux workspace on macOS or Linux. Use the same
+processes from a local terminal, SSH and the optional [phone app](web/).
+The launcher calls tmux directly with Rust's standard library.
 
-## Start
+## Three windows on the default server
 
-Install Rust 1.89+, [just](https://just.systems), Bash, tmux 3.4+, and curl.
-Set up the four apps below, including any sign-ins and your own SSH host
-configuration. Run from this checkout as your normal user.
+Install Rust 1.89+, [just](https://just.systems), Bash, tmux 3.4+, curl, Codex
+and OpenClaw. Sign in to your tools, then run these commands in the checkout.
+
+```bash
+mkdir -p ~/.config/tmux-starter
+touch ~/.config/tmux-starter/chat-only ~/.config/tmux-starter/session-zero
+printf '%s\n' 'code/GitHub/my-org' > ~/.config/tmux-starter/workdir
+just tmux
+```
+
+Choose a real project directory in place of `code/GitHub/my-org`. The two empty
+files select independent options. `chat-only` starts the following windows.
+
+| Window | Initial directory | Program |
+|---|---|---|
+| 1 docs | `~/Documents` | Two shells, with the lower pane at 20% |
+| 2 cdx | Configured work directory | Codex Astra, medium effort, automatic approval review |
+| 3 clw | Configured work directory | `openclaw tui` |
+
+`session-zero` uses the default tmux socket and `tmux new-session -A -s 0`.
+The launcher creates the initial session detached, configures its panes and
+then attaches interactively. Later calls preserve running windows and restore
+missing window numbers. A plain `tmux new-session -A -s 0` rejoins a running
+session. Use `just tmux` to create the whole layout after a restart.
+
+The launcher refuses to take over an existing unmarked session 0. Check
+`tmux list-sessions` first. If 0 is occupied, keep it by renaming it to an
+unused name before setup. Only the managed session and its windows receive
+settings on this shared server. Your server's existing key bindings still
+apply. The standard **Ctrl-b c** opens another Documents shell. To apply a
+marker change to the web service, restart that service. Changing the layout
+does not stop running programs or rearrange existing windows.
+
+## Five windows on a dedicated server
+
+With neither marker present, configure Claude Code and the SSH host in addition
+to the dependencies above. Run from this checkout as your normal user.
 
 ```bash
 just tmux
@@ -49,7 +82,7 @@ with automatic approval inside it, unsandboxed retries disabled and failure
 if unavailable. On Linux install bubblewrap and socat. Account eligibility,
 trust dialogs and first-run prompts still apply.
 
-## Phone and desktop
+## Dedicated server shortcuts
 
 - Tap a tab or press **Ctrl-b** then **1–5**. The most recently active client
   sets the window size. **Ctrl-b z** zooms a pane and **Ctrl-b d** detaches.
@@ -97,8 +130,9 @@ inspect it.
 
 ## Optional phone interface
 
-The [Axum server and GPUI renderer](web/) show the selected tmux pane in a
-browser. The CLI runs independently of the web app.
+The [Axum server and Rust/WASM client](web/) follow the shared active pane.
+The default view wraps chat and shell output to the screen. An optional GPUI
+view preserves terminal rows. The CLI runs independently of the web app.
 
 1. Run `just tmux` first. Detach with **Ctrl-b d** if needed.
 2. Set up the WebAssembly toolchain and run the server.

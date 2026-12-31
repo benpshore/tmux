@@ -1,4 +1,9 @@
 //! Local tmux input and readback. Only a private reverse proxy should expose it.
+mod browser;
+mod events;
+mod files;
+mod snapshot;
+mod ssh;
 mod tmux;
 
 use axum::{
@@ -7,7 +12,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use serde_json::{Value, json};
 use std::{env, net::Ipv4Addr, path::PathBuf, sync::Arc};
@@ -29,6 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("static"));
     let hosts = origins(port, env::var("TMUX_WEB_HOST").ok().as_deref())?;
+    files::check_static_root(&assets)?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
     axum::serve(listener, app(assets, hosts)).await?;
     Ok(())
@@ -65,9 +71,18 @@ fn origins(port: u16, dns: Option<&str>) -> Result<Vec<String>, &'static str> {
 fn app(assets: PathBuf, hosts: Vec<String>) -> Router {
     Router::new()
         .route("/api/panes", get(list))
+        .route("/api/windows", post(new_window))
+        .route("/api/ssh", get(ssh::hosts).post(ssh::connect))
+        .route("/api/browse", post(browser::browse))
+        .route("/api/cwd/{id}", get(cwd))
+        .route("/api/stream/{id}", get(events::stream))
         .route("/api/pane/{id}", get(read).post(write))
         .fallback_service(ServeDir::new(assets).precompressed_gzip())
         .layer(DefaultBodyLimit::max(256 * 1024))
+        .route(
+            "/api/files",
+            post(files::upload).layer(DefaultBodyLimit::max(files::BODY_LIMIT)),
+        )
         .layer(middleware::from_fn_with_state(Arc::new(hosts), protect))
 }
 
@@ -91,11 +106,16 @@ fn allowed(request: &Request, origins: &[String]) -> bool {
     match *request.method() {
         Method::GET | Method::HEAD => true,
         Method::POST => {
+            let content_type = if request.uri().path() == "/api/files" {
+                "multipart/form-data"
+            } else {
+                "application/json"
+            };
             single(headers, "origin").is_some_and(|value| value.eq_ignore_ascii_case(origin))
                 && single(headers, "x-tmux-request") == Some("1")
                 && single(headers, "content-type")
                     .and_then(|v| v.split(';').next())
-                    .is_some_and(|v| v.trim().eq_ignore_ascii_case("application/json"))
+                    .is_some_and(|v| v.trim().eq_ignore_ascii_case(content_type))
         }
         _ => false,
     }
@@ -121,7 +141,7 @@ async fn protect(State(hosts): State<Arc<Vec<String>>>, request: Request, next: 
         "cross-origin-resource-policy",
         HeaderValue::from_static("same-origin"),
     );
-    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'self'; frame-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; img-src 'self' data:; worker-src 'self' blob:"));
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; manifest-src 'self'; frame-ancestors 'self'; frame-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; img-src 'self' data:; worker-src 'self' blob:"));
     response
 }
 
@@ -129,8 +149,20 @@ async fn list() -> Result<Json<Value>, Error> {
     Ok(Json(json!({"panes":tmux::panes().await?})))
 }
 
+async fn new_window(body: Result<Json<Value>, JsonRejection>) -> Result<Json<Value>, Error> {
+    let Json(body) = body.map_err(|e| error(e.status(), "Expected an empty object"))?;
+    if body != json!({}) {
+        return Err(error(StatusCode::BAD_REQUEST, "Expected an empty object"));
+    }
+    Ok(Json(json!({"pane":tmux::new_window(None).await?})))
+}
+
+async fn cwd(Path(id): Path<String>) -> Result<Json<Value>, Error> {
+    Ok(Json(json!({"cwd":tmux::cwd(&id).await?})))
+}
+
 async fn read(Path(id): Path<String>) -> Result<Json<Value>, Error> {
-    Ok(Json(json!({"text":tmux::capture(&id).await?})))
+    Ok(Json(snapshot::frame(&tmux::capture(&id).await?)))
 }
 
 async fn write(
@@ -201,6 +233,57 @@ mod tests {
             assert!(!allowed(&post(host, origin), &hosts));
         }
         assert!(origins(17680, Some("https://example.test/path")).is_err());
+    }
+
+    #[tokio::test]
+    async fn only_the_upload_route_accepts_same_origin_multipart() {
+        let hosts = origins(17680, None).unwrap();
+        let mut request = post("localhost:17680", "http://localhost:17680");
+        *request.uri_mut() = "/api/files".parse().unwrap();
+        assert!(!allowed(&request, &hosts));
+        request.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("multipart/form-data; boundary=abc"),
+        );
+        assert!(allowed(&request, &hosts));
+        for uri in ["/api/windows", "/api/pane/1", "/api/browse", "/api/files/"] {
+            *request.uri_mut() = uri.parse().unwrap();
+            assert!(!allowed(&request, &hosts));
+        }
+        *request.uri_mut() = "/api/files".parse().unwrap();
+        request.headers_mut().insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://untrusted.test"),
+        );
+        let response = app(PathBuf::from("static"), hosts)
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn browsing_requires_same_origin_json_and_request_header() {
+        let service = app(PathBuf::from("static"), origins(17680, None).unwrap());
+        for missing in ["origin", "x-tmux-request", "content-type"] {
+            let mut request = post("localhost:17680", "http://localhost:17680");
+            *request.uri_mut() = "/api/browse".parse().unwrap();
+            request.headers_mut().remove(missing);
+            let response = service.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        }
+    }
+
+    #[tokio::test]
+    async fn new_shell_never_accepts_caller_arguments() {
+        let service = app(PathBuf::from("static"), origins(17680, None).unwrap());
+        for body in [r#"{"command":"pwd"}"#, r#"{"window":4}"#, "null", "[]"] {
+            let mut request = post("localhost:17680", "http://localhost:17680");
+            *request.uri_mut() = "/api/windows".parse().unwrap();
+            *request.body_mut() = Body::from(body);
+            let response = service.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        }
     }
 
     #[tokio::test]

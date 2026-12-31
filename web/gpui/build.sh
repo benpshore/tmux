@@ -12,4 +12,5 @@ mkdir -p "$out"
 wasm-bindgen --target web --no-typescript --remove-name-section \
     --out-dir "$out" "target/$target/release/transcript.wasm"
 gzip -n -9 -c "$out/transcript_bg.wasm" > "$out/transcript_bg.wasm.gz"
-cp index.html boot.js fonts/OFL.txt "$out/"
+cp index.html fonts/OFL.txt "$out/"
+printf '%s\n' 'import init from "./transcript.js";' 'init();' > "$out/boot.js"

@@ -1,9 +1,10 @@
 use gpui::{
-    AsyncApp, Context, Entity, Pixels, ScrollHandle, SharedString, Size, Window, div, prelude::*,
-    px, rgb,
+    AsyncApp, Context, Entity, FontFeatures, Pixels, ScrollHandle, SharedString, Size, Window, div,
+    prelude::*, px, rgb,
 };
 use std::{borrow::Cow, cell::OnceCell};
-use wasm_bindgen::prelude::*;
+
+mod frame;
 
 thread_local! {
     static VIEW: OnceCell<(AsyncApp, Entity<Transcript>)> = const { OnceCell::new() };
@@ -12,6 +13,7 @@ thread_local! {
 #[derive(Default)]
 struct Transcript {
     text: SharedString,
+    font_size: f32,
     scroll: ScrollHandle,
     viewport: Size<Pixels>,
 }
@@ -34,20 +36,25 @@ impl Render for Transcript {
         div()
             .id("transcript")
             .size_full()
-            .bg(rgb(0x111419))
+            .flex()
+            .items_start()
+            .bg(rgb(0x000000))
             .text_color(rgb(0xd6dce3))
             .font_family("JetBrains Mono")
-            .text_size(px(13.))
-            .line_height(px(18.))
-            .overflow_y_scroll()
+            .font_features(FontFeatures::disable_ligatures())
+            .text_size(px(self.font_size))
+            .line_height(px((self.font_size * 1.35).round()))
+            .whitespace_nowrap()
+            .overflow_scroll()
+            .restrict_scroll_to_axis()
             .track_scroll(&self.scroll)
-            .child(div().w_full().p(px(10.)).child(self.text.clone()))
+            // Keep the widest terminal row at its intrinsic width for horizontal swipes.
+            .child(div().flex_none().p(px(4.)).child(self.text.clone()))
     }
 }
 
 /// The browser backend initializes its GPU asynchronously, then opens one canvas.
-#[wasm_bindgen]
-pub fn start() {
+fn start() {
     gpui_platform::web_init();
     gpui_platform::single_threaded_web().run(|cx| {
         let mono = include_bytes!("../fonts/JetBrainsMono-Regular.ttf");
@@ -55,38 +62,39 @@ pub fn start() {
             .add_fonts(vec![Cow::Borrowed(mono.as_slice())])
             .expect("load transcript font");
         cx.open_window(Default::default(), |_, cx| {
-            let view = cx.new(|_| Transcript::default());
+            let view = cx.new(|_| Transcript {
+                font_size: 13.,
+                ..Default::default()
+            });
             VIEW.with(|slot| {
                 let _ = slot.set((cx.to_async(), view.clone()));
             });
+            // Let GPUI finish this update before the parent sends the first frame.
+            wasm_bindgen_futures::spawn_local(async { frame::ready() });
             view
         })
         .detach_and_log_err(cx);
     });
 }
 
-#[wasm_bindgen]
-pub fn ready() -> bool {
-    VIEW.with(|slot| slot.get().is_some())
-}
-
 /// Keep the reader's position while they scroll back through earlier output.
-#[wasm_bindgen]
-pub fn render(text: &str, jump_to_end: bool) {
+fn render(text: &str, jump_to_end: bool, font_size: f32) {
     VIEW.with(|slot| {
         let Some((app, view)) = slot.get() else {
             return;
         };
         app.update(|cx| {
             view.update(cx, |state, cx| {
-                if !jump_to_end && state.text.as_ref() == text {
+                if !jump_to_end && state.text.as_ref() == text && state.font_size == font_size {
                     return;
                 }
                 if jump_to_end {
+                    state.scroll.set_offset(Default::default());
                     state.scroll.scroll_to_bottom();
                 } else {
                     state.follow_if_at_end();
                 }
+                state.font_size = font_size;
                 state.text = text.to_owned().into();
                 cx.notify();
             });

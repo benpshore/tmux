@@ -3,37 +3,101 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#111419">
+  <meta name="color-scheme" content="only dark">
+  <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="tmuxm1">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <title>tmuxm1</title>
   <link rel="icon" href="/icon.svg">
   <link rel="stylesheet" href="/style.css">
-  <script type="module" src="/app.js"></script>
+  <link rel="stylesheet" href="/syntax.css">
+  <script type="module" src="/ui/start.js"></script>
 </head>
 <body>
-  <main>
+  <main id="app">
     <header>
-      <img src="/icon.svg" alt="" width="27" height="27"><strong>tmuxm1</strong>
-      <span id="state" role="status">Connecting</span>
-      <button id="split" hidden>Top</button>
-      <button id="reader" hidden aria-pressed="false" title="Switch to selectable text">Aa</button>
+      <button id="folder" aria-label="Browse files" title="Browse files" aria-controls="directory" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg>
+      </button>
+      <button id="windows" aria-label="Windows" aria-controls="tabs" aria-expanded="false">
+        <span id="state" role="status" aria-label="Connecting"></span>
+        <span id="title"><span id="name">tmuxm1</span><span id="activity" hidden></span></span>
+        <svg viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></svg>
+      </button>
+      <button id="new" aria-label="New window" title="New window" disabled>
+        <svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>
+      </button>
     </header>
-    <nav id="tabs" aria-label="Windows"></nav>
-    <section id="screen" aria-label="Terminal output">
-      <pre id="output" tabindex="0"></pre>
+    <nav id="tabs" aria-label="Windows" hidden></nav>
+    <section id="directory" hidden aria-label="Browse files">
+      <div id="places">
+        <button id="home">Home</button>
+        <button id="documents">Documents</button>
+        <button id="currentDir">Pane</button>
+        <button id="hiddenFiles" aria-pressed="false" title="Show hidden files">Hidden</button>
+      </div>
+      <div id="location">
+        <button id="up" disabled aria-label="Parent folder"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+        <code id="cwd" dir="ltr"></code>
+      </div>
+      <input id="filter" type="search" aria-label="Filter this folder" placeholder="Filter files" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off">
+      <div id="entries"></div>
+      <div id="fileActions">
+        <span id="fileStatus" role="status"></span>
+        <button id="more" hidden>More</button>
+        <button id="insertFolder" disabled>Insert folder</button>
+      </div>
+    </section>
+    <section id="screen" aria-label="Conversation">
+      <div id="thread" tabindex="0"><div id="messages" role="log"></div></div>
+      <pre id="output" tabindex="0" aria-label="Terminal output" hidden></pre>
       <iframe title="Live tmux pane" id="gpu" hidden></iframe>
-      <button id="bottom" hidden>↓ Latest</button>
+      <button id="bottom" hidden aria-label="Latest"><svg viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></button>
     </section>
     <div id="notice" role="alert" hidden></div>
-    <div id="keys" aria-label="Terminal keys"></div>
+    <section id="shortcuts" hidden aria-label="Terminal controls">
+      <div id="keyOptions">
+        <button id="terminal" title="Terminal view" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m6.5 9 3 3-3 3M13 15h4"/></svg>
+          Terminal
+        </button>
+        <label for="picker" id="attach" title="Attach files" aria-label="Attach files" tabindex="0" role="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20.5 11.5-8.9 8.9a6 6 0 0 1-8.5-8.5l9.4-9.4a4 4 0 0 1 5.7 5.7l-9.4 9.4a2 2 0 0 1-2.8-2.8l8.7-8.7"/></svg>
+          Upload
+        </label>
+        <input id="picker" type="file" multiple hidden>
+        <button id="ssh" aria-controls="sshPanel" aria-expanded="false">SSH</button>
+        <button id="paste">Paste only</button>
+      </div>
+      <div id="sshPanel" hidden>
+        <div id="target">
+          <input id="host" aria-label="SSH destination" placeholder="user@host" maxlength="256" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+          <button id="connect" disabled>Connect</button>
+        </div>
+        <div id="hosts" aria-label="SSH aliases"></div>
+      </div>
+      <div id="keys">
+        <button data-key="Escape">Esc</button><button data-key="Tab">Tab</button>
+        <button id="ctrl" aria-pressed="false">Ctrl</button><button data-key="C-c">Ctrl-C</button>
+        <button data-key="Left" aria-label="Left">←</button><button data-key="Up" aria-label="Up">↑</button>
+        <button data-key="Down" aria-label="Down">↓</button><button data-key="Right" aria-label="Right">→</button>
+        <button data-key="Backspace" aria-label="Backspace">⌫</button><button data-key="Enter" aria-label="Enter">↵</button>
+      </div>
+    </section>
+    <div id="attachments" hidden aria-live="polite"></div>
     <div id="composer">
-      <textarea id="message" rows="1" aria-label="Message" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" maxlength="48000"></textarea>
-      <div class="actions">
-        <button id="paste" disabled>Paste only</button>
-        <button id="retry" hidden>Restart pane</button>
-        <button id="send" aria-label="Send text and press Enter" title="Send (⌘ Enter)" disabled>
-          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" fill="none"/></svg>
+      <button id="tools" aria-label="Terminal controls" aria-expanded="false" aria-controls="shortcuts">
+        <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.85"/><circle cx="12" cy="12" r="1.85"/><circle cx="19" cy="12" r="1.85"/></svg>
+      </button>
+      <div id="field">
+        <textarea id="message" rows="1" aria-label="Message" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" maxlength="48000"></textarea>
+        <button id="retry" hidden>Restart</button>
+        <button id="send" aria-label="Send" title="Send (⌘ Enter)" disabled>
+          <svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
         </button>
       </div>
     </div>

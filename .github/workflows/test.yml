@@ -16,4 +16,7 @@ jobs:
       - run: cargo fmt --manifest-path web/Cargo.toml --check
       - run: cargo clippy --manifest-path web/Cargo.toml --locked --all-targets -- -D warnings
       - run: cargo test --manifest-path web/Cargo.toml --locked
-      - run: node --check web/static/app.js
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo fmt --manifest-path web/ui/Cargo.toml --check
+      - run: cargo test --locked --manifest-path web/ui/Cargo.toml
+      - run: cargo clippy --locked --manifest-path web/ui/Cargo.toml --target wasm32-unknown-unknown --release -- -D warnings

@@ -1,0 +1,7 @@
+:is(code, .shell) .tok-keyword { color: #efa4ff }
+:is(code, .shell) .tok-function { color: #92caff }
+:is(code, .shell) .tok-key { color: #87dde1 }
+:is(code, .shell) .tok-string, :is(code, .shell) .tok-added { color: #a9df9f }
+:is(code, .shell) .tok-literal { color: #ffc182 }
+:is(code, .shell) .tok-comment { color: #9ba5b5 }
+:is(code, .shell) .tok-removed { color: #ff9f9f }

@@ -16,6 +16,7 @@ test:
 
 # Build the optional GPUI WebAssembly renderer and Axum server.
 web-build:
+    ./web/ui/build.sh
     ./web/gpui/build.sh
     cargo build --manifest-path web/Cargo.toml --target-dir web/target --locked --release
 
@@ -30,4 +31,6 @@ web-test:
     cargo clippy --locked --manifest-path web/Cargo.toml --all-targets -- -D warnings
     cargo test --locked --manifest-path web/Cargo.toml
     cargo clippy --locked --manifest-path web/gpui/Cargo.toml --target wasm32-unknown-unknown --release -- -D warnings
-    node --check web/static/app.js
+    cargo fmt --manifest-path web/ui/Cargo.toml --check
+    cargo test --locked --manifest-path web/ui/Cargo.toml
+    cargo clippy --locked --manifest-path web/ui/Cargo.toml --target wasm32-unknown-unknown --release -- -D warnings

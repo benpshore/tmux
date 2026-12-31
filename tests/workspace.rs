@@ -9,9 +9,12 @@ const CLI: &str = env!("CARGO_BIN_EXE_tmux-starter");
 struct Fixture(PathBuf);
 
 impl Fixture {
-    fn new() -> Self {
+    fn new(name: &str) -> Self {
         // Keep the Unix socket path short, including on macOS.
-        let root = PathBuf::from(format!("/tmp/tmux-starter-test-{}", std::process::id()));
+        let root = PathBuf::from(format!(
+            "/tmp/tmux-starter-test-{}-{name}",
+            std::process::id()
+        ));
         fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
         let home = Self(root.canonicalize().unwrap());
         let bin = home.0.join("bin");
@@ -38,6 +41,14 @@ exec sleep 60
         home
     }
 
+    fn zero(name: &str) -> Self {
+        let fixture = Self::new(name);
+        for marker in ["session-zero", "chat-only"] {
+            fs::write(fixture.0.join(".config/tmux-starter").join(marker), "").unwrap();
+        }
+        fixture
+    }
+
     fn command(&self, program: &str) -> Command {
         let mut cmd = Command::new(program);
         cmd.env_clear()
@@ -54,7 +65,12 @@ exec sleep 60
                 ),
             );
         if program == "tmux" {
-            cmd.args(["-L", "starter"]);
+            let socket = if self.0.join(".config/tmux-starter/session-zero").exists() {
+                "default"
+            } else {
+                "starter"
+            };
+            cmd.args(["-L", socket]);
         }
         cmd
     }
@@ -77,6 +93,14 @@ exec sleep 60
         .lines()
         .map(str::to_owned)
         .collect()
+    }
+
+    fn layout(&self) -> String {
+        self.run(
+            "tmux",
+            &["list-panes", "-a", "-F", "#I:#W.#P #{pane_current_path}"],
+        )
+        .replace(self.0.to_str().unwrap(), "~")
     }
 
     fn argv(&self, pane: &str) -> Vec<String> {
@@ -103,17 +127,11 @@ impl Drop for Fixture {
 
 #[test]
 fn ensure_repairs_only_missing_windows_and_applies_future_claude_modes() {
-    let home = Fixture::new();
+    let home = Fixture::new("full");
     home.run(CLI, &["--ensure"]);
-    let layout = || {
-        home.run(
-            "tmux",
-            &["list-panes", "-a", "-F", "#I:#W.#P #{pane_current_path}"],
-        )
-    };
-    let initial = layout();
+    let initial = home.layout();
     assert_eq!(
-        initial.replace(home.0.to_str().unwrap(), "~"),
+        initial,
         "\
 1:docs.0 ~/Documents
 1:docs.1 ~/Documents
@@ -155,7 +173,7 @@ fn ensure_repairs_only_missing_windows_and_applies_future_claude_modes() {
         assert_eq!(home.panes(), panes);
         home.run("tmux", &["kill-window", "-t", "starter:4"]);
         home.run(CLI, &["--ensure"]);
-        assert_eq!(layout(), initial);
+        assert_eq!(home.layout(), initial);
         let repaired = home.panes();
         assert_ne!(repaired[4], panes[4]);
         panes[4] = repaired[4].clone();
@@ -167,5 +185,211 @@ fn ensure_repairs_only_missing_windows_and_applies_future_claude_modes() {
         } else {
             assert_eq!(cc, auto);
         }
+    }
+}
+
+#[test]
+fn chat_only_starts_codex_then_openclaw_in_the_code_directory() {
+    let home = Fixture::new("chat");
+    let marker = home.0.join(".config/tmux-starter/chat-only");
+    fs::write(&marker, "").unwrap();
+    home.run(CLI, &["--ensure"]);
+    let chat = "\
+1:docs.0 ~/Documents
+1:docs.1 ~/Documents
+2:cdx.0 ~/code/GitHub/test org
+3:clw.0 ~/code/GitHub/test org
+";
+    assert_eq!(home.layout(), chat);
+    let first = home.panes();
+    assert_eq!(home.argv(&first[2])[0], "codex");
+    assert_eq!(home.argv(&first[3]), ["openclaw", "tui"]);
+    home.run(CLI, &["--ensure"]);
+    assert_eq!(home.panes(), first);
+    home.run("tmux", &["kill-window", "-t", "starter:3"]);
+    home.run(CLI, &["--ensure"]);
+    assert_eq!(home.layout(), chat);
+    let repaired = home.panes();
+    assert_eq!(repaired[..3], first[..3]);
+    assert_ne!(repaired[3], first[3]);
+    assert_eq!(home.argv(&repaired[3]), ["openclaw", "tui"]);
+
+    // Changing the marker while an app is open must not duplicate it.
+    fs::remove_file(&marker).unwrap();
+    home.run("tmux", &["kill-window", "-t", "starter:2"]);
+    home.run(CLI, &["--ensure"]);
+    assert_eq!(
+        home.layout(),
+        format!("{chat}4:cc.0 ~/code/GitHub/test org\n5:pi2.0 ~/Documents\n")
+    );
+    let full = home.panes();
+    assert_eq!(full[3], repaired[3]);
+    assert_eq!(home.argv(&full[2])[0], "codex");
+    fs::write(&marker, "").unwrap();
+    home.run(CLI, &["--ensure"]);
+    assert_eq!(home.panes(), full);
+    for target in ["starter:4", "starter:5"] {
+        home.run("tmux", &["kill-window", "-t", target]);
+    }
+    home.run(CLI, &["--ensure"]);
+    assert_eq!(home.layout(), chat);
+}
+
+#[test]
+fn refuses_unmanaged_zero_even_with_global_or_window_markers() {
+    let home = Fixture::zero("unmanaged");
+    home.run(
+        "tmux",
+        &[
+            "new-session",
+            "-d",
+            "-s",
+            "0",
+            "-n",
+            "personal",
+            ";",
+            "set-option",
+            "-g",
+            "@tmux-starter",
+            "1",
+            ";",
+            "set-option",
+            "-w",
+            "@tmux-starter",
+            "1",
+        ],
+    );
+    let original = home.panes();
+    for flag in ["--ensure", "--attach"] {
+        let output = home.command(CLI).arg(flag).output().unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("Refusing to manage session 0"));
+        assert_eq!(home.panes(), original);
+        assert_eq!(
+            home.run(
+                "tmux",
+                &["show-options", "-qv", "-t", "=0:", "@tmux-starter"]
+            ),
+            ""
+        );
+    }
+}
+
+#[test]
+fn manages_zero_without_touching_neighbors_or_server_settings() {
+    let home = Fixture::zero("managed");
+    home.run(
+        "tmux",
+        &[
+            "new-session",
+            "-d",
+            "-s",
+            "other",
+            "-n",
+            "private",
+            ";",
+            "set-option",
+            "-g",
+            "base-index",
+            "7",
+            ";",
+            "set-option",
+            "-gw",
+            "pane-base-index",
+            "8",
+            ";",
+            "bind-key",
+            "c",
+            "display-message",
+            "unchanged",
+        ],
+    );
+    let snapshot = || {
+        [
+            home.run("tmux", &["show-options", "-g"]),
+            home.run("tmux", &["show-options", "-gw"]),
+            home.run("tmux", &["show-options", "-s"]),
+            home.run("tmux", &["list-keys"]),
+            home.run(
+                "tmux",
+                &[
+                    "list-panes",
+                    "-s",
+                    "-t",
+                    "=other",
+                    "-F",
+                    "#I:#W.#P #{pane_id} #{pane_pid}",
+                ],
+            ),
+        ]
+    };
+    let neighbor = snapshot();
+    home.run(CLI, &["--ensure"]);
+    assert_eq!(
+        home.run(
+            "tmux",
+            &["show-options", "-v", "-t", "=0:", "@tmux-starter"]
+        ),
+        "1\n"
+    );
+    let layout = || {
+        home.run(
+            "tmux",
+            &[
+                "list-panes",
+                "-s",
+                "-t",
+                "=0",
+                "-F",
+                "#I:#W.#P #{pane_current_path}",
+            ],
+        )
+        .replace(home.0.to_str().unwrap(), "~")
+    };
+    let expected = "1:docs.0 ~/Documents\n1:docs.1 ~/Documents\n2:cdx.0 ~/code/GitHub/test org\n3:clw.0 ~/code/GitHub/test org\n";
+    assert_eq!(layout(), expected);
+    let panes = home.panes();
+    home.run(CLI, &["--ensure"]);
+    assert_eq!(home.panes(), panes);
+    home.run("tmux", &["kill-window", "-t", "=0:2"]);
+    home.run(CLI, &["--ensure"]);
+    assert_eq!(layout(), expected);
+    assert_eq!(snapshot(), neighbor);
+}
+
+#[test]
+fn bare_new_window_tags_only_the_new_shell_on_each_socket() {
+    for home in [Fixture::new("shell"), Fixture::zero("shell-zero")] {
+        home.run(CLI, &["--ensure"]);
+        let docs = home.0.join("Documents");
+        // The stock prefix+c binding invokes bare new-window from the
+        // session working directory, which is also used for new clients.
+        let output = home
+            .command("tmux")
+            .arg("new-window")
+            .current_dir(&docs)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let marked = home.run(
+            "tmux",
+            &[
+                "display-message",
+                "-p",
+                "#W #{pane_current_path} #{==:#{pane_id},#{@starter-web-shell}}",
+            ],
+        );
+        assert_eq!(marked, format!("shell {} 1\n", docs.display()));
+        home.run("tmux", &["new-window", "-n", "personal", "sleep", "60"]);
+        assert_eq!(
+            home.run(
+                "tmux",
+                &["display-message", "-p", "#W:#{@starter-web-shell}"]
+            ),
+            "personal:\n"
+        );
+        let panes = home.panes();
+        home.run(CLI, &["--ensure"]);
+        assert_eq!(home.panes(), panes);
     }
 }
