@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#111419">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>tmuxm1</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="/icon.svg" alt="" width="27" height="27"><strong>tmuxm1</strong>
+      <span id="state" role="status">Connecting</span>
+      <button id="split" hidden>Top</button>
+      <button id="reader" hidden aria-pressed="false" title="Switch to selectable text">Aa</button>
+    </header>
+    <nav id="tabs" aria-label="Windows"></nav>
+    <section id="screen" aria-label="Terminal output">
+      <pre id="output" tabindex="0"></pre>
+      <iframe title="Live tmux pane" id="gpu" hidden></iframe>
+      <button id="bottom" hidden>↓ Latest</button>
+    </section>
+    <div id="notice" role="alert" hidden></div>
+    <div id="keys" aria-label="Terminal keys"></div>
+    <div id="composer">
+      <textarea id="message" rows="1" aria-label="Message" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" maxlength="48000"></textarea>
+      <div class="actions">
+        <button id="paste" disabled>Paste only</button>
+        <button id="retry" hidden>Restart pane</button>
+        <button id="send" aria-label="Send text and press Enter" title="Send (⌘ Enter)" disabled>
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" fill="none"/></svg>
+        </button>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

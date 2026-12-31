@@ -1,0 +1,65 @@
+:root {
+  color-scheme: dark;
+  font: 15px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  background: #0b0e12; color: #e6e9ed;
+  --ink: #111419; --line: #2b3038; --muted: #a1aab6; --gold: #ffb64c;
+}
+* { box-sizing: border-box }
+[hidden] { display:none !important }
+body { margin:0; overflow:hidden }
+main {
+  position:fixed; top:var(--top,0px); inset-inline:0; margin:auto;
+  height:var(--height,100dvh); max-width:1400px; display:flex; flex-direction:column;
+  background:var(--ink); padding:env(safe-area-inset-top) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+}
+button {
+  appearance:none; color:inherit; border:0; background:none; font:inherit;
+  white-space:nowrap; cursor:pointer; padding:0 8px; border-radius:9px; min-height:38px;
+  touch-action:manipulation; -webkit-tap-highlight-color:transparent; user-select:none;
+}
+button:focus-visible, pre:focus-visible { outline:2px solid var(--gold) }
+button:disabled { opacity:.4; cursor:default }
+button:active:not(:disabled) { background:#343941 }
+header { display:flex; align-items:center; gap:9px; padding:6px 3px; }
+strong { font-size:18px; letter-spacing:-.5px }
+header button { min-width:40px; color:#c4cbd3; font-size:14px; background:#1d2229 }
+#reader[aria-pressed=true] { color:var(--gold) }
+#state { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; margin-right:auto }
+#state::before { content:""; width:6px; height:6px; border-radius:100%; background:#ae7841 }
+#state.live::before { background:#65deaa }
+nav { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); border-bottom:1px solid var(--line) }
+nav button { color:var(--muted); border-radius:0; font:600 14px ui-monospace,monospace; padding:0; min-height:42px; border-bottom:2px solid transparent }
+nav button[aria-current=true] { color:var(--gold); border-bottom-color:currentColor }
+nav button.dead::after { content:'•'; color:#ec9772; margin-left:3px }
+#screen { flex:1; min-height:0; position:relative; margin:4px 0; }
+pre, iframe { position:absolute; inset:0; width:100%; height:100%; border:0; margin:0; background:var(--ink) }
+pre { overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:9px 4px; font:13px/1.5 ui-monospace,Menlo,monospace; color:#d5dce6; overscroll-behavior:contain; tab-size:4 }
+iframe.waiting { opacity:0; pointer-events:none }
+#bottom { position:absolute; bottom:6px; right:6px; font-size:13px; background:var(--line) }
+#notice { font-size:13px; color:#ffb594; padding:7px 3px }
+#keys { display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; padding:4px 0 8px }
+#keys button { flex:1; background:#1c2128; min-width:36px; padding:0 6px; font-size:14px; color:#c6ced9 }
+#composer { display:flex; flex-direction:column; gap:6px; border:1px solid #373e48; border-radius:19px; background:#1e232b; padding:12px 10px 8px }
+#composer:focus-within { border-color:#927244 }
+textarea { display:block; width:100%; resize:none; box-shadow:none; outline:none; border:none; background:none; color:#f1f4f7; padding:0 4px; font:16px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; max-height:min(145px,28dvh); min-height:24px }
+textarea::placeholder { color:#949eaa }
+.actions { display:flex; align-items:center; gap:6px }
+.actions button { font-weight:550; font-size:14px; color:var(--muted); padding:0 5px }
+#send, #retry { margin-left:auto; background:var(--gold); color:var(--ink); border-radius:100px; display:grid; place-items:center; min-width:38px }
+#retry { padding:0 14px }
+@media(min-width:700px) {
+  main { padding-inline:24px }
+  #keys { max-width:570px; width:100%; align-self:center }
+  #composer { max-width:900px; width:100%; align-self:center }
+  nav button { font-size:15px }
+}
+@media(max-height:510px) {
+  header { padding-block:0 }
+  #composer { flex-direction:row; align-items:center; padding:6px }
+  #keys { padding-block:0 4px }
+  #keys button, nav button { min-height:34px }
+}
+#screen { overflow:hidden }
+@media(max-width:400px) {
+  #keys button { min-width:0; padding-inline:1px }
+}

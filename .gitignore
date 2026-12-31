@@ -1,2 +1,6 @@
 /target/
 .DS_Store
+
+/web/target/
+/web/gpui/target/
+/web/static/gpui/

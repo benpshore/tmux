@@ -94,3 +94,21 @@ To remove the installation, run `just tmux --no-auto-start` and
 `just tmux --no-ssh`, then delete `~/.local/bin/tmux-starter`. Stop the
 dedicated session only after saving your work. Use `tmux -L starter ls` to
 inspect it.
+
+## Optional phone interface
+
+The [Axum server and GPUI renderer](web/) show the selected tmux pane in a
+browser. The CLI runs independently of the web app.
+
+1. Run `just tmux` first. Detach with **Ctrl-b d** if needed.
+2. Set up the WebAssembly toolchain and run the server.
+
+   ```bash
+   rustup target add wasm32-unknown-unknown
+   cargo install wasm-bindgen-cli --version 0.2.131 --locked
+   just web
+   ```
+
+3. Open [the local app](http://127.0.0.1:17680/). For a private HTTPS proxy,
+   set `TMUX_WEB_HOST` to its exact DNS name before starting the server.
+   See [web setup](web/README.md) for the access model and service instructions.
