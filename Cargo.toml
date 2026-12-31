@@ -1,0 +1,10 @@
+[package]
+name = "tmux-starter"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Start or reattach a five-window tmux workspace on macOS and Linux"
+publish = false
+
+[profile.release]
+strip = true
