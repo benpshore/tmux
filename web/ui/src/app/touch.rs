@@ -54,7 +54,12 @@ pub(super) fn start() {
             }
             d.moving = true;
             track.set(Some(d));
-            let _ = el("thread").set_pointer_capture(d.pointer);
+            // Touch pointers already belong to the element under the finger.
+            // Moving capture to its ancestor fires lostpointercapture on the
+            // bubble and ends a swipe prematurely in Safari.
+            if p.pointer_type() == "mouse" {
+                let _ = el("thread").set_pointer_capture(d.pointer);
+            }
             let _ = el("messages").class_list().add_1("revealing");
         }
         let _ = el("messages")

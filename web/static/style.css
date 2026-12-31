@@ -102,9 +102,9 @@ textarea { field-sizing: content; flex: 1; min-width: 0; resize: none; appearanc
 .compact #shortcuts { max-height: min(145px, calc(var(--height, 100dvh) * .39)); overscroll-behavior: contain }
 .compact #keyOptions :is(button,#attach) { min-height: 32px }
 .short #keys { gap: 3px; grid-template-columns: 1.2fr 1.2fr 1.4fr 1.8fr repeat(6,1fr) }
-.short #keys button { font-size: 12px; font-family: inherit; min-height: 36px }
+.short #keys button { font-size: 12px; font-family: inherit }
 .short #keys button[data-key=C-c] { white-space: nowrap; font-size: 11px }
-.short textarea { max-height: 52px }
+.short textarea { max-height: clamp(30px,calc(var(--height, 100dvh) - 200px),74px) }
 .shortest textarea { max-height: 30px }
 .short #shortcuts { max-height: min(140px, calc(var(--height, 100dvh) * .43)) }
 .short #notice { padding-block: 2px; font-size: 12px }
@@ -187,6 +187,8 @@ main.dragging::after {
 .turn { display: flex; position: relative; min-width: 0; flex: none }
 .turn .outgoing { margin-left: auto }
 .turn::after { content: attr(data-time); position: absolute; top: 50%; left: calc(100% + var(--pad)); transform: translateY(-50%); color: #b5b5bd; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none }
+/* Timestamps stay outside the scroll width until the thread is pulled. */
+#clip { overflow: clip; min-height: 100% }
 #messages { transform: translateX(var(--pull,0px)) }
 @media (prefers-reduced-motion:no-preference) {
   #messages:not(.revealing) { transition: transform .19s ease-out }

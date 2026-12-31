@@ -836,8 +836,22 @@ pub fn start() -> Result<(), JsValue> {
     crate::uploads::start(insert_paths);
     crate::browser::start(insert_paths, || panel("folder", "directory", false));
     state(|s| s.follow = true);
-    for event in ["focus", "blur"] {
-        on(&editor(), event, |_| schedule_viewport());
+    for event in ["focusin", "focusout"] {
+        on(&doc(), event, |event| {
+            let Some(target) = event.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
+                return;
+            };
+            if !matches!(target.id().as_str(), "message" | "host" | "filter") {
+                return;
+            }
+            schedule_viewport();
+            // WebKit may settle after its last resize event. Read the current
+            // viewport again, never a cached keyboard size or a guessed inset.
+            // Unchanged geometry does not cause a style write or scroll.
+            for ms in [260, 620] {
+                after(ms, schedule_viewport);
+            }
+        });
     }
     on(&doc(), "click", clicked);
     on(&doc(), "pointerdown", |e| {
